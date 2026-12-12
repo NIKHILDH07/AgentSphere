@@ -67,6 +67,15 @@ _SEMAPHORE_LOCK = threading.Lock()
 _LLM_SEMAPHORE: threading.Semaphore | None = None
 _LLM_SEMAPHORE_LIMIT: int | None = None
 
+_ACTIVE_NOTIFICATIONS_LOCK = threading.Lock()
+_ACTIVE_NOTIFICATIONS: set[str] = set()
+
+
+def is_notification_evaluating(notification_id: str) -> bool:
+    """Return True if this live process is actively evaluating `notification_id`."""
+    with _ACTIVE_NOTIFICATIONS_LOCK:
+        return notification_id in _ACTIVE_NOTIFICATIONS
+
 
 def _get_llm_semaphore() -> threading.Semaphore:
     global _LLM_SEMAPHORE, _LLM_SEMAPHORE_LIMIT
@@ -356,6 +365,30 @@ def process_notification_engagement(
     chat_fn: Callable[[list[dict[str, str]]], tuple[dict[str, Any], float]] | None = None,
 ) -> dict[str, Any]:
     """Claim a pending/failed notification, evaluate via Ollama outside DB lock, and persist outcome."""
+    with _ACTIVE_NOTIFICATIONS_LOCK:
+        if notification_id in _ACTIVE_NOTIFICATIONS:
+            return {"notification_id": notification_id, "status": "already_evaluating"}
+        _ACTIVE_NOTIFICATIONS.add(notification_id)
+
+    try:
+        return _process_notification_engagement_inner(
+            notification_id,
+            db_path=db_path,
+            allow_evaluating_recovery=allow_evaluating_recovery,
+            chat_fn=chat_fn,
+        )
+    finally:
+        with _ACTIVE_NOTIFICATIONS_LOCK:
+            _ACTIVE_NOTIFICATIONS.discard(notification_id)
+
+
+def _process_notification_engagement_inner(
+    notification_id: str,
+    *,
+    db_path: str | None = None,
+    allow_evaluating_recovery: bool = False,
+    chat_fn: Callable[[list[dict[str, str]]], tuple[dict[str, Any], float]] | None = None,
+) -> dict[str, Any]:
     allowed_statuses = (
         ("pending", "failed", "evaluating")
         if allow_evaluating_recovery

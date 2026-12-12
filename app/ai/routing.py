@@ -177,10 +177,13 @@ def compute_keyword_score(
     interests: Sequence[str],
     keywords: Sequence[str],
     subscriptions_include: Sequence[str] = (),
+    _post_tokens: Sequence[str] | None = None,
+    _post_stemmed: Sequence[str] | None = None,
+    _post_stemmed_set: set[str] | frozenset[str] | None = None,
 ) -> tuple[float, list[str]]:
     """Calculate bounded [0, 1] word-boundary keyword/phrase relevance and matched terms."""
-    raw_tokens = tokenize_normalized(post_text)
-    stemmed = [_stem_token(t) for t in raw_tokens]
+    raw_tokens = list(_post_tokens) if _post_tokens is not None else tokenize_normalized(post_text)
+    stemmed = list(_post_stemmed) if _post_stemmed is not None else [_stem_token(t) for t in raw_tokens]
     if not raw_tokens:
         return 0.0, []
 
@@ -199,7 +202,11 @@ def compute_keyword_score(
 
     matched_exact: list[str] = []
     partial_hits = 0.0
-    stemmed_post_set = set(stemmed) - _STOPWORDS
+    stemmed_post_set = (
+        _post_stemmed_set
+        if _post_stemmed_set is not None
+        else (set(stemmed) - _STOPWORDS)
+    )
 
     for term in unique_terms:
         if term_matches_text(term, raw_tokens, stemmed):
@@ -218,35 +225,57 @@ def compute_keyword_score(
     return round(score, 6), matched_exact
 
 
+def _extract_triggered_domains(
+    *,
+    post_text: str,
+    post_category: str | None,
+    relationships: dict[str, dict[str, Any]],
+) -> list[tuple[str, dict[str, Any]]]:
+    """Identify relationship domains whose trigger terms match the post once per post."""
+    combined_post = f"{post_text} {post_category or ''}".strip()
+    raw_tokens = tokenize_normalized(combined_post)
+    stemmed = [_stem_token(t) for t in raw_tokens]
+    triggered: list[tuple[str, dict[str, Any]]] = []
+    for domain_name, domain_cfg in relationships.items():
+        triggers = domain_cfg.get("triggers", [])
+        if any(term_matches_text(trig, raw_tokens, stemmed) for trig in triggers):
+            triggered.append((domain_name, domain_cfg.get("industries", {})))
+    return triggered
+
+
 def compute_industry_score(
     *,
     post_text: str,
     post_category: str | None,
     agent_industry: str,
     relationships: dict[str, dict[str, Any]] | None = None,
+    _triggered_domains: Sequence[tuple[str, dict[str, Any]]] | None = None,
 ) -> tuple[float, list[str]]:
     """Score generic topic-to-industry compatibility without company-name hardcoding."""
     rel_map = relationships if relationships is not None else DEFAULT_INDUSTRY_RELATIONSHIPS
-    combined_post = f"{post_text} {post_category or ''}".strip()
-    raw_tokens = tokenize_normalized(combined_post)
-    stemmed = [_stem_token(t) for t in raw_tokens]
+    triggered = (
+        list(_triggered_domains)
+        if _triggered_domains is not None
+        else _extract_triggered_domains(
+            post_text=post_text,
+            post_category=post_category,
+            relationships=rel_map,
+        )
+    )
     agent_ind_norm = normalize_text(agent_industry).lower()
-    agent_ind_tokens = set(_stemmed_tokens(agent_industry)) - _STOPWORDS
+    agent_ind_tokens_list = _stemmed_tokens(agent_industry)
+    agent_ind_raw = tokenize_normalized(agent_industry)
+    agent_ind_tokens = set(agent_ind_tokens_list) - _STOPWORDS
 
     best_score = 0.0
     matched_relations: list[str] = []
 
     # Direct industry-category mention in post text/category
-    if post_category and term_matches_text(post_category, tokenize_normalized(agent_industry), _stemmed_tokens(agent_industry)):
+    if post_category and term_matches_text(post_category, agent_ind_raw, agent_ind_tokens_list):
         best_score = max(best_score, 0.85)
         matched_relations.append(f"category:{normalize_text(post_category)}")
 
-    for domain_name, domain_cfg in rel_map.items():
-        triggers = domain_cfg.get("triggers", [])
-        industries = domain_cfg.get("industries", {})
-        if not any(term_matches_text(trig, raw_tokens, stemmed) for trig in triggers):
-            continue
-
+    for domain_name, industries in triggered:
         for ind_key, weight in industries.items():
             ind_tokens = set(_stemmed_tokens(str(ind_key))) - _STOPWORDS
             if str(ind_key).lower() in agent_ind_norm or (ind_tokens and ind_tokens.issubset(agent_ind_tokens)):
@@ -605,6 +634,12 @@ def score_candidates(
     retrieval_ms = (time.perf_counter() - t_retrieval_start) * 1000.0
 
     t_score_start = time.perf_counter()
+    post_stemmed_set = frozenset(post_stemmed) - _STOPWORDS
+    triggered_domains = _extract_triggered_domains(
+        post_text=combined_post_text,
+        post_category=post_category,
+        relationships=cfg.industry_relationships,
+    )
     scored_candidates: list[dict[str, Any]] = []
     for idx, agent in enumerate(ready_agents):
         aid = str(agent["id"])
@@ -630,12 +665,16 @@ def score_candidates(
             interests=interests,
             keywords=keywords,
             subscriptions_include=sub_include,
+            _post_tokens=post_raw_tokens,
+            _post_stemmed=post_stemmed,
+            _post_stemmed_set=post_stemmed_set,
         )
         industry_score, matched_ind = compute_industry_score(
             post_text=combined_post_text,
             post_category=post_category,
             agent_industry=str(agent["industry"]),
             relationships=cfg.industry_relationships,
+            _triggered_domains=triggered_domains,
         )
         pos_fb, neg_fb = (feedback_lookup or {}).get(aid, (0, 0))
         feedback_score = compute_feedback_score(pos_fb, neg_fb)

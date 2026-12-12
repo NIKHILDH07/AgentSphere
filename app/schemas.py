@@ -64,7 +64,7 @@ class AgentCreateRequest(BaseModel):
     keywords: list[str] = Field(default_factory=list, max_length=50)
     subscriptions_include: list[str] = Field(default_factory=list, max_length=30)
     subscriptions_exclude: list[str] = Field(default_factory=list, max_length=30)
-    is_simulated: bool = True
+    is_simulated: bool = False
     auto_engage: bool = True
 
     @field_validator("name", "organization", "industry", "description")

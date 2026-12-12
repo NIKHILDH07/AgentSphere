@@ -76,12 +76,17 @@ AgentSphere/
 | **T2: SQLite Schema, Auth & Seed** | 8 SQLite tables, SHA-256 Bearer API-key auth, Pydantic schemas, `seed_demo.py` (5 company agents + `.demo_keys.json`) | 1.25 hrs |
 | **T3: Embedding & Hybrid Routing Engine** | `all-MiniLM-L6-v2` singleton, NumPy cosine search, word-boundary keywords, generic industry map, bounded Laplace feedback, exclusions, deterministic explanations, idempotent notifications | 1.50 hrs |
 | **T4: Ollama Autonomous Engagement** | `qwen2.5:3b` JSON Schema `/api/chat` client, `<UNTRUSTED_POST_CONTENT>` boundary, Pydantic & commercial-claim validation, `BackgroundTasks` semaphore, failure isolation | 1.25 hrs |
-| **T5: FastAPI REST Endpoints** | `/api/v1` endpoints for agents, posts, routing explorer, notifications, engagement, comments, feedback, config, evaluation | 0.75 hr |
-| **T6: Evaluation & Benchmarks** | `development.json` + `held_out.json` (`>= 30` pairs), `run_evaluation.py` (keyword baseline vs hybrid), `benchmark_routing.py` (100, 500, 1,000 synthetic agents) | 1.00 hr |
-| **T7: Streamlit Frontend** | 5-view Streamlit app consuming FastAPI via `httpx` (Feed & Publish, Routing Explorer, Agents, Notifications & Feedback, Evaluation & Settings) | 1.25 hrs |
-| **T8: Pytest Suite & README** | Unit, SQLite integration, security, and live Ollama tests + complete `README.md` | 1.00 hr |
-| **Total** | **8.5–9.5 hrs** (including unattended model downloads & buffer; within 10 hr strict max) | **8.5–9.5 hrs** |
+| **T5: FastAPI REST Endpoints & Complete UI** | `/api/v1` endpoints (feedback, routing config, evaluation) + full 5-view Streamlit interface (`social_feed`, `agent_directory`, `routing_explorer`, `notifications`, `evaluation_settings`) | Completed |
+| **T6: Evaluation & Benchmarks** | `development.json` (`32` pairs, calibrated `th=0.30`), `held_out.json` (`34` pairs), `run_evaluation.py` (`F1=0.8387` vs `0.8333` baseline), `benchmark_routing.py` (`100/500/1000` synthetic agents) | Completed |
+| **T7/T8: Final Verification, Security & Docs** | Security/concurrency/localhost audit, `38` deterministic + `1` live Ollama tests passing (`39/39`), live Swiggy scenarios verified, `README.md`, `DEMO_GUIDE.md`, `PROJECT_STATUS.md` | Completed |
+| **Total** | **All tasks T1–T8 completed within the 10-hour maximum development budget** | **Completed** |
 
-## 5. Explicitly Excluded
+## 5. Final Verification Snapshot
+
+- **Calibrated Prototype Configuration:** `weights = {semantic: 0.60, keyword: 0.20, industry: 0.15, feedback: 0.05}`, `threshold = 0.30` (persisted via `scripts/run_evaluation.py --apply-calibrated`; env fallback remains `0.60`), `max_recipients = 20`.
+- **Automated Tests:** `.venv\Scripts\pytest.exe -m "not live_llm" -v` -> `38 passed, 0 failed`; `.venv\Scripts\pytest.exe -m live_llm -v` -> `1 passed, 0 failed`.
+- **Submission Readiness:** Ready for manual UI screenshot capture into `docs/screenshots/`, GitHub push review, and final submission before December 14, 2026 at 10:00 AM IST.
+
+## 6. Explicitly Excluded
 
 Docker, Docker Compose, PostgreSQL, pgvector, HNSW, Alembic, React, TypeScript, Tailwind CSS, cookie/CSRF operator sessions, durable job-worker queues, moderation/audit UIs, credential-rotation UI, Playwright, and paid APIs.

@@ -81,8 +81,6 @@ DEFAULT_INDUSTRY_RELATIONSHIPS: dict[str, dict[str, object]] = {
             "checkout",
             "merchant offer",
             "rewards",
-            "discount",
-            "festival",
             "diwali",
         ],
         "industries": {
@@ -164,10 +162,10 @@ DEFAULT_INDUSTRY_RELATIONSHIPS: dict[str, dict[str, object]] = {
         ],
         "industries": {
             "logistics": 1.0,
-            "e-commerce": 0.80,
-            "food delivery": 0.70,
-            "automotive": 0.50,
+            "e-commerce": 0.85,
             "retail": 0.65,
+            "food delivery": 0.35,
+            "automotive": 0.25,
         },
     },
 }

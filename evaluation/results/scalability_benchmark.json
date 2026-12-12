@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-12-12T05:24:18.843284+00:00",
+  "seed": 42,
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "results": [
+    {
+      "agent_count": 100,
+      "post_count": 20,
+      "seed": 42,
+      "threshold": 0.3,
+      "agent_embedding_total_ms": 50857.504,
+      "post_embedding_avg_ms": 14.454,
+      "avg_latency_ms": 58.5932,
+      "median_latency_ms": 58.239,
+      "p95_latency_ms": 69.4472,
+      "min_latency_ms": 49.6395,
+      "max_latency_ms": 71.3801,
+      "avg_retrieval_latency_ms": 0.3501,
+      "avg_scoring_latency_ms": 52.6423
+    },
+    {
+      "agent_count": 500,
+      "post_count": 20,
+      "seed": 42,
+      "threshold": 0.3,
+      "agent_embedding_total_ms": 50857.504,
+      "post_embedding_avg_ms": 14.454,
+      "avg_latency_ms": 297.7886,
+      "median_latency_ms": 293.2597,
+      "p95_latency_ms": 321.1603,
+      "min_latency_ms": 275.1873,
+      "max_latency_ms": 321.8191,
+      "avg_retrieval_latency_ms": 1.0,
+      "avg_scoring_latency_ms": 266.7649
+    },
+    {
+      "agent_count": 1000,
+      "post_count": 20,
+      "seed": 42,
+      "threshold": 0.3,
+      "agent_embedding_total_ms": 50857.504,
+      "post_embedding_avg_ms": 14.454,
+      "avg_latency_ms": 612.9095,
+      "median_latency_ms": 604.6012,
+      "p95_latency_ms": 669.7691,
+      "min_latency_ms": 457.4972,
+      "max_latency_ms": 884.5792,
+      "avg_retrieval_latency_ms": 2.3997,
+      "avg_scoring_latency_ms": 549.4935
+    }
+  ]
+}

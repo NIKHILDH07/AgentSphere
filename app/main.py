@@ -22,6 +22,7 @@ from app.ai.embeddings import (
 from app.ai.engagement import (
     EngagementError,
     check_ollama_health,
+    is_notification_evaluating,
     process_notification_engagement,
     validate_comment_safety,
 )
@@ -1333,6 +1334,28 @@ def retry_notification_engagement(
                 status.HTTP_409_CONFLICT,
                 "INVALID_ENGAGEMENT_STATE",
                 "Notification is not eligible for retry.",
+            )
+        if is_notification_evaluating(target_id):
+            raise AppError(
+                status.HTTP_409_CONFLICT,
+                "ENGAGEMENT_IN_PROGRESS",
+                "Engagement evaluation is already running in this server process.",
+            )
+        claim = conn.execute(
+            """
+            UPDATE notifications
+            SET engagement_status = 'pending',
+                error_message = NULL,
+                updated_at = ?
+            WHERE id = ? AND engagement_status IN ('failed', 'evaluating');
+            """,
+            (utc_now_iso(), target_id),
+        )
+        if row["engagement_status"] != "pending" and claim.rowcount != 1:
+            raise AppError(
+                status.HTTP_409_CONFLICT,
+                "ENGAGEMENT_ALREADY_QUEUED",
+                "Notification retry was already queued concurrently.",
             )
 
     db_target = str(get_settings().resolved_database_path)

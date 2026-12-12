@@ -786,20 +786,37 @@ def _render_evaluation_and_settings() -> None:
             bench_runs = [r for r in runs if r["run_type"] == "scalability_benchmark"]
 
             if rel_runs:
-                st.markdown("#### Relevance Evaluation (Baseline vs. Hybrid)")
-                latest = rel_runs[0]
+                st.markdown("#### Relevance Evaluation (Keyword Baseline vs. Hybrid)")
+                primary = next(
+                    (
+                        r
+                        for r in rel_runs
+                        if r["dataset_split"] == "held_out" and r["algorithm"] == "hybrid_routing"
+                    ),
+                    rel_runs[0],
+                )
                 m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Precision", f"{latest['precision']:.3f}" if latest["precision"] is not None else "—")
-                m2.metric("Recall", f"{latest['recall']:.3f}" if latest["recall"] is not None else "—")
-                m3.metric("F1-Score", f"{latest['f1_score']:.3f}" if latest["f1_score"] is not None else "—")
-                m4.metric("Avg Latency", f"{latest['avg_latency_ms']:.2f} ms" if latest["avg_latency_ms"] is not None else "—")
+                m1.metric(
+                    f"Precision ({primary['dataset_split']})",
+                    f"{primary['precision']:.3f}" if primary["precision"] is not None else "—",
+                )
+                m2.metric(
+                    f"Recall ({primary['dataset_split']})",
+                    f"{primary['recall']:.3f}" if primary["recall"] is not None else "—",
+                )
+                m3.metric(
+                    f"F1-Score ({primary['dataset_split']})",
+                    f"{primary['f1_score']:.3f}" if primary["f1_score"] is not None else "—",
+                )
+                m4.metric("Avg Latency", f"{primary['avg_latency_ms']:.2f} ms" if primary["avg_latency_ms"] is not None else "—")
 
                 rel_df = pd.DataFrame(
                     [
                         {
                             "Algorithm": r["algorithm"],
                             "Split": r["dataset_split"],
-                            "Posts": r["post_count"],
+                            "Threshold": (r.get("metadata") or {}).get("threshold", "—"),
+                            "Pairs": (r.get("metadata") or {}).get("pair_count", r["post_count"]),
                             "TP": r["tp"],
                             "FP": r["fp"],
                             "TN": r["tn"],
@@ -807,14 +824,45 @@ def _render_evaluation_and_settings() -> None:
                             "Precision": r["precision"],
                             "Recall": r["recall"],
                             "F1": r["f1_score"],
+                            "FPR": (r.get("metadata") or {}).get("fpr"),
+                            "FNR": (r.get("metadata") or {}).get("fnr"),
                         }
                         for r in rel_runs
                     ]
                 )
                 st.dataframe(rel_df, use_container_width=True, hide_index=True)
 
+                for r in rel_runs:
+                    meta = r.get("metadata") or {}
+                    fps = meta.get("false_positives") or []
+                    fns = meta.get("false_negatives") or []
+                    cal = meta.get("calibration") or {}
+                    with st.expander(
+                        f"Details & Error Analysis: `{r['algorithm']}` on `{r['dataset_split']}` "
+                        f"(FP={r['fp']}, FN={r['fn']})"
+                    ):
+                        if cal.get("sweep"):
+                            st.caption("Development Threshold Calibration Sweep (calibrated without touching held-out):")
+                            st.dataframe(pd.DataFrame(cal["sweep"]), use_container_width=True, hide_index=True)
+                        elif "initial_threshold_0_60_f1" in cal:
+                            st.caption(
+                                f"Held-out comparison vs. uncalibrated initial threshold (0.60): "
+                                f"P={cal.get('initial_threshold_0_60_precision')}, "
+                                f"R={cal.get('initial_threshold_0_60_recall')}, "
+                                f"F1={cal.get('initial_threshold_0_60_f1')} -> calibrated `{cal.get('calibrated_threshold')}`."
+                            )
+                        if fps:
+                            st.markdown("**False Positives:**")
+                            st.dataframe(pd.DataFrame(fps), use_container_width=True, hide_index=True)
+                        if fns:
+                            st.markdown("**False Negatives:**")
+                            st.dataframe(pd.DataFrame(fns), use_container_width=True, hide_index=True)
+                        if not fps and not fns:
+                            st.success("Zero false positives or false negatives on this run.")
+
             if bench_runs:
-                st.markdown("#### Synthetic Scalability Benchmark")
+                st.markdown("#### Synthetic Scalability Benchmark (100, 500, 1,000 Agents)")
+                bench_sorted = sorted(bench_runs, key=lambda x: x["agent_count"])
                 bench_df = pd.DataFrame(
                     [
                         {
@@ -824,11 +872,15 @@ def _render_evaluation_and_settings() -> None:
                             "Avg Latency (ms)": r["avg_latency_ms"],
                             "Median Latency (ms)": r["median_latency_ms"],
                             "P95 Latency (ms)": r["p95_latency_ms"],
+                            "Retrieval (ms)": (r.get("metadata") or {}).get("avg_retrieval_latency_ms"),
+                            "Scoring (ms)": (r.get("metadata") or {}).get("avg_scoring_latency_ms"),
                         }
-                        for r in bench_runs
+                        for r in bench_sorted
                     ]
                 )
                 st.dataframe(bench_df, use_container_width=True, hide_index=True)
+                chart_bench = bench_df.set_index("Agents")[["Avg Latency (ms)", "P95 Latency (ms)"]]
+                st.bar_chart(chart_bench)
 
     st.divider()
     st.markdown("### 2. Routing Configuration (Operator Controls)")
@@ -843,6 +895,11 @@ def _render_evaluation_and_settings() -> None:
         st.warning(
             "Currently using an **Experimental Demonstration Configuration** "
             "(not formally calibrated optimal values). Historical routing runs remain unchanged."
+        )
+    elif abs(float(cfg["relevance_threshold"]) - 0.60) > 1e-4:
+        st.success(
+            f"Currently using the **Calibrated Production Configuration** (`threshold={cfg['relevance_threshold']:.2f}`, "
+            "selected on the development evaluation split)."
         )
     else:
         st.info(
@@ -872,7 +929,7 @@ def _render_evaluation_and_settings() -> None:
         with c7:
             sub_override = st.checkbox("Allow explicit subscription override", value=bool(cfg["allow_subscription_override"]))
 
-        is_exp = st.checkbox("Label as experimental demonstration configuration", value=True)
+        is_exp = st.checkbox("Label as experimental demonstration configuration", value=bool(cfg.get("is_experimental")))
         weight_sum = w_sem + w_kw + w_ind + w_fb
         st.caption(f"Current weight sum: `{weight_sum:.4f}` (must equal `1.0000`)")
 
