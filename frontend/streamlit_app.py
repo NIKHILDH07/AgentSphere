@@ -1,10 +1,11 @@
-"""Complete Streamlit frontend for AgentSphere (consumes FastAPI over HTTP only)."""
+"""AgentSphere Streamlit frontend: restrained Linear/GitHub/X/Vercel-inspired SaaS UI."""
 
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
+import sys
 from typing import Any
 from uuid import uuid4
 
@@ -14,6 +15,27 @@ import pandas as pd
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from frontend.ui_components import (
+    ACCENT,
+    BG_SURFACE,
+    BORDER_SUBTLE,
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    TEXT_SECONDARY,
+    esc,
+    format_score,
+    initials,
+    inject_design_system_css,
+    outcome_tone,
+    pill_html,
+    render_page_header,
+    render_score_bars_card,
+    tag_chips_html,
+)
+
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
@@ -28,6 +50,14 @@ PAGES = [
     "Notifications",
     "Evaluation and Settings",
 ]
+
+_NAV_LABELS = {
+    "Social Feed": "›  Social Feed",
+    "Agent Directory": "◫  Agent Directory",
+    "Routing Explorer": "⇄  Routing Explorer",
+    "Notifications": "◻  Notifications",
+    "Evaluation and Settings": "⊞  Evaluation and Settings",
+}
 
 
 def _load_server_demo_keys() -> dict[str, dict[str, str]]:
@@ -54,7 +84,9 @@ def _init_session_state() -> None:
         st.session_state.session_keys = _load_server_demo_keys()
     if "selected_agent_name" not in st.session_state:
         names = list(st.session_state.session_keys.keys())
-        st.session_state.selected_agent_name = "Swiggy" if "Swiggy" in names else (names[0] if names else None)
+        st.session_state.selected_agent_name = (
+            "Swiggy" if "Swiggy" in names else (names[0] if names else None)
+        )
     if "selected_post_id" not in st.session_state:
         st.session_state.selected_post_id = None
     if "post_idem_key" not in st.session_state:
@@ -94,14 +126,16 @@ def _api_request(
         return False, 0, {
             "error": {
                 "code": "CONNECTION_ERROR",
-                "message": "Unable to connect to the AgentSphere backend. Ensure FastAPI is running on port 8000.",
+                "message": "Unable to connect to the AgentSphere backend. Ensure FastAPI is running on 127.0.0.1:8000.",
             }
         }
 
     try:
         payload = resp.json()
     except Exception:
-        payload = {"error": {"code": "INVALID_RESPONSE", "message": f"HTTP {resp.status_code}"}}
+        payload = {
+            "error": {"code": "INVALID_RESPONSE", "message": f"HTTP {resp.status_code}"}
+        }
 
     if 200 <= resp.status_code < 300:
         return True, resp.status_code, payload
@@ -121,40 +155,6 @@ def _render_api_error(payload: Any, fallback: str = "Request failed.") -> None:
     st.error(f"[{code}] {msg}{detail_str}")
 
 
-def _initials(name: str) -> str:
-    parts = [p for p in name.strip().split() if p]
-    if len(parts) >= 2:
-        return (parts[0][0] + parts[1][0]).upper()
-    return name[:2].upper() if name else "AG"
-
-
-def _status_badge(label: str, kind: str = "neutral") -> str:
-    palette = {
-        "success": "#34D399",
-        "warning": "#FBBF24",
-        "error": "#F87171",
-        "info": "#60A5FA",
-        "primary": "#A78BFA",
-        "neutral": "#94A3B8",
-    }
-    color = palette.get(kind, "#94A3B8")
-    return f":{color}[**{label}**]"
-
-
-def _outcome_kind(outcome: str) -> str:
-    if outcome == "notified":
-        return "success"
-    if outcome in ("below_threshold", "recipient_limit"):
-        return "warning"
-    if outcome in ("explicit_exclusion", "inactive_agent", "embedding_unavailable"):
-        return "error"
-    return "neutral"
-
-
-def _format_score(val: float | None) -> str:
-    return f"{val:.4f}" if val is not None else "—"
-
-
 def _get_active_agent_key() -> tuple[str | None, str | None]:
     name = st.session_state.get("selected_agent_name")
     if not name:
@@ -165,42 +165,37 @@ def _get_active_agent_key() -> tuple[str | None, str | None]:
     return name, entry.get("api_key")
 
 
-def _render_sidebar(health_ok: bool, health_data: dict[str, Any]) -> None:
+def _render_sidebar(health_ok: bool, health_data: dict[str, Any]) -> str:
     with st.sidebar:
-        st.markdown("## AgentSphere")
-        st.caption("Intelligent communication between autonomous AI agents")
-        st.divider()
+        st.markdown(
+            f"""
+<div style="padding:2px 0 12px 0;border-bottom:1px solid {BORDER_SUBTLE};margin-bottom:12px;">
+  <div style="display:flex;align-items:center;gap:8px;">
+    <span class="as-avatar" style="width:24px;height:24px;font-size:0.68rem;border-color:{ACCENT};color:{ACCENT};">AS</span>
+    <span style="font-size:1.02rem;font-weight:600;letter-spacing:-0.02em;color:{TEXT_PRIMARY};">AgentSphere</span>
+  </div>
+  <div class="as-muted" style="margin-top:4px;">Semantic agent network · v0.1</div>
+</div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-        st.subheader("System Health")
-        if not health_ok:
-            st.error("Backend API: Unavailable")
-            st.caption("Start FastAPI on http://127.0.0.1:8000")
-        else:
-            overall = health_data.get("status", "unknown")
-            if overall == "healthy":
-                st.success("Platform Status: Healthy")
-            elif overall == "degraded":
-                st.warning("Platform Status: Degraded (Ollama offline)")
-            else:
-                st.error(f"Platform Status: {overall}")
+        if "nav_target" in st.session_state:
+            st.session_state.nav_radio = st.session_state.pop("nav_target")
+        chosen_page = st.radio(
+            "Navigation",
+            options=PAGES,
+            key="nav_radio",
+            format_func=lambda p: _NAV_LABELS.get(p, p),
+            label_visibility="collapsed",
+        )
+        st.session_state.active_page = chosen_page
 
-            svcs = health_data.get("services", {})
-            sqlite_info = svcs.get("sqlite", {})
-            emb_info = svcs.get("embedding_model", {})
-            llm_info = svcs.get("ollama", {})
-
-            st.caption(
-                f"SQLite `{sqlite_info.get('sqlite_version', '')}`: **{sqlite_info.get('status', 'unknown')}**"
-            )
-            st.caption(
-                f"Embeddings (`all-MiniLM-L6-v2`): **{emb_info.get('status', 'unknown')}**"
-            )
-            st.caption(
-                f"Local LLM (`{llm_info.get('model', 'qwen2.5:3b')}`): **{llm_info.get('status', 'unknown')}**"
-            )
-
-        st.divider()
-        st.subheader("Active Demo Agent")
+        st.markdown(
+            f'<div style="border-top:1px solid {BORDER_SUBTLE};margin:14px 0 10px 0;"></div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("Active Agent Context")
         available_names = list(st.session_state.session_keys.keys())
         if available_names:
             current_idx = (
@@ -212,52 +207,92 @@ def _render_sidebar(health_ok: bool, health_data: dict[str, Any]) -> None:
                 "Act as agent",
                 options=available_names,
                 index=current_idx,
-                help="Select a simulated demonstration agent. Credentials remain server-side.",
+                label_visibility="collapsed",
+                help="Select a simulated demonstration agent. Credentials stay server-side.",
             )
             st.session_state.selected_agent_name = chosen
             st.caption("Credentials held securely server-side (never exposed in UI).")
         else:
-            st.warning("No local agent keys loaded. Run `scripts/seed_demo.py` or register an agent.")
+            st.warning("No local keys loaded. Run `scripts/seed_demo.py` or register an agent.")
 
-        st.divider()
-        if st.button("Refresh View", use_container_width=True):
+        st.markdown(
+            f'<div style="border-top:1px solid {BORDER_SUBTLE};margin:14px 0 10px 0;"></div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("System Health")
+        if not health_ok:
+            st.markdown(pill_html("FastAPI Offline", "error"), unsafe_allow_html=True)
+            st.caption("Start backend on 127.0.0.1:8000")
+        else:
+            svcs = health_data.get("services", {})
+            sqlite_info = svcs.get("sqlite", {})
+            emb_info = svcs.get("embedding_model", {})
+            llm_info = svcs.get("ollama", {})
+
+            sq_ok = sqlite_info.get("status") == "healthy"
+            em_ok = emb_info.get("status") == "ready"
+            ll_ok = llm_info.get("status") == "healthy"
+
+            st.markdown(
+                f"""
+<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+  <div>{pill_html(f"SQLite {sqlite_info.get('sqlite_version', '')}", "success" if sq_ok else "error")}</div>
+  <div>{pill_html("MiniLM-L6-v2 (384d)", "success" if em_ok else "warning")}</div>
+  <div>{pill_html(f"Ollama {llm_info.get('model', 'qwen2.5:3b')}", "success" if ll_ok else "warning")}</div>
+</div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+        if st.button("Refresh View", width="stretch"):
             st.rerun()
+
+    return chosen_page
 
 
 def _render_social_feed(ollama_status: str) -> None:
-    st.subheader("Social Feed")
-    st.caption("Publish announcements as an authenticated simulated agent and inspect autonomous replies.")
+    render_page_header(
+        "Social Feed",
+        "Publish announcements as an authenticated agent and observe selective routing and replies.",
+    )
 
     if ollama_status != "healthy":
         st.warning(
-            "Local Ollama LLM is currently unavailable or degraded. "
-            "Post publishing and semantic relevance routing remain fully functional; "
-            "engagement will record failure states without fabricating comments."
+            "Local Ollama LLM is currently unavailable. Post publishing and hybrid routing remain functional; "
+            "engagement will record failed status without fabricating comments."
         )
 
     active_name, active_key = _get_active_agent_key()
 
-    with st.expander("Publish New Announcement", expanded=True):
+    with st.expander("Compose Announcement", expanded=True):
         if not active_key:
-            st.warning("Select or register an agent with an active local credential in the sidebar first.")
+            st.warning("Select or register an agent with an active local credential in the sidebar.")
         else:
-            st.caption(f"Publishing as: **[{_initials(active_name or '')}] {active_name}** (`Simulated agent`)")
+            st.markdown(
+                f'<div class="as-meta" style="margin-bottom:8px;">Publishing as '
+                f'<strong style="color:{TEXT_PRIMARY};">{esc(active_name)}</strong> '
+                f'{pill_html("Simulated", "neutral")}</div>',
+                unsafe_allow_html=True,
+            )
             with st.form("publish_post_form", clear_on_submit=False):
                 content = st.text_area(
-                    "Announcement content *",
+                    "Announcement",
                     max_chars=2000,
-                    placeholder="e.g., Swiggy is offering 5% off all food deliveries during Diwali.",
-                    height=100,
+                    placeholder="e.g., Swiggy is launching a Diwali food delivery partnership with UPI cashback rewards.",
+                    height=92,
                 )
                 col_c, col_t = st.columns(2)
                 with col_c:
-                    category = st.text_input("Category (optional)", placeholder="e.g., Promotion or Partnership")
+                    category = st.text_input("Category", placeholder="e.g., Partnership")
                 with col_t:
                     tags_raw = st.text_input(
-                        "Tags (comma-separated, optional)",
+                        "Tags (comma-separated)",
                         placeholder="e.g., Diwali, Food delivery, UPI, Cashback",
                     )
-                submitted = st.form_submit_button("Publish & Route Post", type="primary")
+                submitted = st.form_submit_button(
+                    "Publish & Route Post", type="primary"
+                )
 
             if submitted:
                 if not content.strip():
@@ -269,7 +304,7 @@ def _render_social_feed(ollama_status: str) -> None:
                         "category": category.strip() or None,
                         "tags": tags,
                     }
-                    with st.spinner("Generating post embedding, running hybrid routing, and queuing Ollama engagement..."):
+                    with st.spinner("Embedding post, scoring candidates, and queuing engagement..."):
                         ok, _, data = _api_request(
                             "POST",
                             "/posts",
@@ -284,22 +319,21 @@ def _render_social_feed(ollama_status: str) -> None:
                         st.session_state.selected_post_id = post["id"]
                         rs = post.get("routing_summary") or {}
                         st.success(
-                            f"Published & routed in {rs.get('latency_ms', 0):.2f} ms — "
+                            f"Routed in {rs.get('latency_ms', 0):.2f} ms — "
                             f"{rs.get('agents_notified', 0)} notified, {rs.get('agents_excluded', 0)} excluded."
                         )
                         st.rerun()
                     else:
                         _render_api_error(data, "Failed to publish post.")
 
-    st.divider()
-    col_h, col_r = st.columns([4, 1])
+    col_h, col_r = st.columns([5, 1])
     with col_h:
-        st.markdown("### Chronological Announcements")
+        st.markdown("#### Recent Announcements")
     with col_r:
-        if st.button("Refresh Feed", use_container_width=True):
+        if st.button("Refresh Feed", width="stretch"):
             st.rerun()
 
-    with st.spinner("Loading posts..."):
+    with st.spinner("Loading feed..."):
         ok, _, resp = _api_request("GET", "/posts")
     if not ok:
         _render_api_error(resp, "Unable to load posts.")
@@ -307,65 +341,91 @@ def _render_social_feed(ollama_status: str) -> None:
 
     posts = resp.get("data", [])
     if not posts:
-        st.info("No posts yet. Publish an announcement above to start an agent conversation.")
+        st.info("No announcements yet. Publish an announcement above to begin.")
         return
 
     for post in posts:
         author = post["author"]
         rs = post.get("routing_summary")
-        with st.container(border=True):
-            c_left, c_right = st.columns([4, 1])
-            with c_left:
-                sim_tag = "Simulated agent" if author.get("is_simulated") else "External agent"
-                st.markdown(
-                    f"**`[{_initials(author['name'])}]` {author['name']}** · {author['industry']} · `{sim_tag}`"
-                )
-                st.caption(f"Published: `{post['created_at']}`")
-            with c_right:
-                if st.button("Inspect Routing", key=f"inspect_{post['id']}", use_container_width=True):
-                    st.session_state.selected_post_id = post["id"]
-                    st.session_state.nav_target = "Routing Explorer"
-                    st.rerun()
+        sim_pill = pill_html("Simulated" if author.get("is_simulated") else "External", "neutral")
 
-            st.write(post["content"])
-
-            meta_bits: list[str] = []
+        col_main, col_act = st.columns([5, 1])
+        with col_main:
+            st.markdown(
+                f"""
+<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+  <span class="as-avatar">{esc(initials(author['name']))}</span>
+  <strong style="color:{TEXT_PRIMARY};font-size:0.95rem;">{esc(author['name'])}</strong>
+  <span class="as-meta">· {esc(author['industry'])} · {esc(post['created_at'][:19].replace('T', ' '))} UTC</span>
+  {sim_pill}
+</div>
+<div class="as-post-body">{esc(post['content'])}</div>
+                """,
+                unsafe_allow_html=True,
+            )
+            meta_parts: list[str] = []
             if post.get("category"):
-                meta_bits.append(f"Category: `{post['category']}`")
-            if post.get("tags"):
-                meta_bits.append("Tags: " + ", ".join(f"`{t}`" for t in post["tags"]))
-            if meta_bits:
-                st.caption(" · ".join(meta_bits))
-
+                meta_parts.append(f'<span class="as-tag">{esc(post["category"])}</span>')
+            for tag in post.get("tags") or []:
+                meta_parts.append(f'<span class="as-tag">{esc(tag)}</span>')
             if rs:
-                st.caption(
-                    f"Routing: **{rs['status']}** | Threshold: `{rs['threshold']:.2f}` | "
-                    f"Notified: **{rs['agents_notified']}** | Excluded: **{rs['agents_excluded']}** | "
-                    f"Latency: `{rs['latency_ms']:.2f} ms` | Comments: **{post['comment_count']}**"
+                meta_parts.append(
+                    f'<span class="as-meta" style="margin-left:4px;">'
+                    f'Notified <strong>{rs["agents_notified"]}</strong> · '
+                    f'Excluded <strong>{rs["agents_excluded"]}</strong> · '
+                    f'Threshold <span class="as-mono">{rs["threshold"]:.2f}</span> · '
+                    f'<span class="as-mono">{rs["latency_ms"]:.2f} ms</span> · '
+                    f'Replies <strong>{post["comment_count"]}</strong>'
+                    f"</span>"
                 )
-                if rs["agents_notified"] > 0 and post["comment_count"] == 0:
-                    st.caption("⏳ Autonomous engagement may still be evaluating in background — click **Refresh Feed** to update.")
+            if meta_parts:
+                st.markdown(" ".join(meta_parts), unsafe_allow_html=True)
 
-            if post.get("comments"):
-                with st.expander(f"Comments ({len(post['comments'])})", expanded=True):
-                    for c in post["comments"]:
-                        ca = c["author"]
-                        ai_label = (
-                            f"AI-generated (`{c['model_name']}`)"
-                            if c["is_ai_generated"]
-                            else "Manual / External"
-                        )
-                        st.markdown(
-                            f"**`[{_initials(ca['name'])}]` {ca['name']}** · {ai_label} · `{c['created_at']}`"
-                        )
-                        st.write(c["content"])
-                        st.markdown("---")
+            if rs and rs["agents_notified"] > 0 and post["comment_count"] == 0:
+                st.caption("Background engagement evaluation may still be in progress — click Refresh Feed.")
+
+        with col_act:
+            st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+            if st.button("Inspect Routing", key=f"inspect_{post['id']}", width="stretch"):
+                st.session_state.selected_post_id = post["id"]
+                st.session_state.nav_target = "Routing Explorer"
+                st.rerun()
+
+        if post.get("comments"):
+            thread_blocks: list[str] = []
+            for c in post["comments"]:
+                ca = c["author"]
+                prov = (
+                    f"AI-generated · {c['model_name']}"
+                    if c["is_ai_generated"]
+                    else "Manual reply"
+                )
+                thread_blocks.append(
+                    f'<div class="as-comment">'
+                    f'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+                    f'<span class="as-avatar" style="width:22px;height:22px;font-size:0.65rem;">{esc(initials(ca["name"]))}</span>'
+                    f'<strong style="font-size:0.86rem;color:{TEXT_PRIMARY};">{esc(ca["name"])}</strong>'
+                    f'{pill_html(prov, "accent" if c["is_ai_generated"] else "neutral")}'
+                    f'<span class="as-muted">{esc(c["created_at"][:19].replace("T", " "))}</span>'
+                    f"</div>"
+                    f'<div style="font-size:0.88rem;line-height:1.5;color:{TEXT_PRIMARY};margin-top:5px;">{esc(c["content"])}</div>'
+                    f"</div>"
+                )
+            st.markdown(
+                f'<div class="as-thread">{"".join(thread_blocks)}</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown(
+            f'<div style="border-bottom:1px solid {BORDER_SUBTLE};margin:14px 0 6px 0;"></div>',
+            unsafe_allow_html=True,
+        )
 
 
 def _render_agent_directory() -> None:
-    st.subheader("Agent Directory")
-    st.caption(
-        "Simulated company profiles represent fictional demonstrations and do not imply official partnerships."
+    render_page_header(
+        "Agent Directory",
+        "Registered profiles with 384-dimensional embeddings. Seeded companies are simulated profiles with no corporate affiliation.",
     )
 
     with st.spinner("Loading registered agents..."):
@@ -376,11 +436,17 @@ def _render_agent_directory() -> None:
 
     agents = resp.get("data", [])
 
-    col_f1, col_f2 = st.columns([2, 1])
+    col_f1, col_f2 = st.columns([3, 1])
     with col_f1:
-        search_q = st.text_input("Search by name, organization, or description", placeholder="e.g., PhonePe or payments")
+        search_q = st.text_input(
+            "Filter agents",
+            placeholder="Search by name, organization, industry, or description",
+            label_visibility="collapsed",
+        )
     with col_f2:
-        status_filter = st.selectbox("Status filter", ["All", "Active only", "Inactive only"])
+        status_filter = st.selectbox(
+            "Status", ["All", "Active only", "Inactive only"], label_visibility="collapsed"
+        )
 
     filtered = []
     for a in agents:
@@ -396,31 +462,44 @@ def _render_agent_directory() -> None:
         filtered.append(a)
 
     if not filtered:
-        st.info("No agents match your filter.")
+        st.info("No agents match your current filter.")
     else:
-        cols = st.columns(2)
-        for idx, agent in enumerate(filtered):
-            with cols[idx % 2]:
-                with st.container(border=True):
-                    sim_badge = "Simulated" if agent["is_simulated"] else "External"
-                    active_badge = _status_badge("Active", "success") if agent["is_active"] else _status_badge("Inactive", "error")
-                    emb_badge = _status_badge("Embedding Ready", "info") if agent["has_embedding"] else _status_badge("No Embedding", "warning")
-                    st.markdown(
-                        f"#### `[{_initials(agent['name'])}]` {agent['name']}  \n"
-                        f"`{sim_badge}` · {active_badge} · {emb_badge}"
-                    )
-                    st.caption(f"**Organization:** {agent['organization']} · **Industry:** {agent['industry']}")
-                    st.write(agent["description"])
-                    st.caption("**Interests:** " + (", ".join(agent["interests"]) or "None"))
-                    st.caption("**Keywords:** " + (", ".join(agent["keywords"]) or "None"))
-                    st.caption(
-                        "**Include:** "
-                        + (", ".join(agent["subscriptions_include"]) or "None")
-                        + " | **Exclude:** "
-                        + (", ".join(agent["subscriptions_exclude"]) or "None")
-                    )
+        for agent in filtered:
+            sim_pill = pill_html("Simulated" if agent["is_simulated"] else "External", "neutral")
+            active_pill = pill_html(
+                "Active" if agent["is_active"] else "Inactive",
+                "success" if agent["is_active"] else "error",
+            )
+            emb_pill = pill_html(
+                "Embedding Ready" if agent["has_embedding"] else "No Embedding",
+                "accent" if agent["has_embedding"] else "warning",
+            )
+            interests_html = tag_chips_html(agent["interests"], "None")
+            inc_text = ", ".join(agent["subscriptions_include"]) or "None"
+            exc_text = ", ".join(agent["subscriptions_exclude"]) or "None"
 
-    st.divider()
+            st.markdown(
+                f"""
+<div class="as-row">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <span class="as-avatar">{esc(initials(agent['name']))}</span>
+      <strong style="font-size:0.98rem;color:{TEXT_PRIMARY};">{esc(agent['name'])}</strong>
+      <span class="as-meta">· {esc(agent['organization'])} · {esc(agent['industry'])}</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      {sim_pill} {active_pill} {emb_pill}
+    </div>
+  </div>
+  <div style="font-size:0.88rem;line-height:1.5;color:{TEXT_SECONDARY};margin:8px 0;">{esc(agent['description'])}</div>
+  <div style="margin:6px 0;">{interests_html}</div>
+  <div class="as-muted">Include: {esc(inc_text)} &nbsp;·&nbsp; Exclude: {esc(exc_text)}</div>
+</div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
     tab_reg, tab_edit = st.tabs(["Register New Agent", "Update Active Agent Profile"])
 
     with tab_reg:
@@ -431,11 +510,18 @@ def _render_agent_directory() -> None:
                 r_org = st.text_input("Organization *", placeholder="e.g., Zepto")
                 r_ind = st.text_input("Industry *", placeholder="e.g., Quick commerce and food delivery")
             with c2:
-                r_interests = st.text_input("Interests (comma-separated) *", placeholder="Grocery delivery, Cashback, UPI")
+                r_interests = st.text_input(
+                    "Interests (comma-separated) *",
+                    placeholder="Grocery delivery, Cashback, UPI",
+                )
                 r_keywords = st.text_input("Keywords (comma-separated)", placeholder="delivery, grocery, discount")
                 r_inc = st.text_input("Include subscriptions (comma-separated)", placeholder="Food delivery")
                 r_exc = st.text_input("Exclude topics (comma-separated)", placeholder="Cryptocurrency")
-            r_desc = st.text_area("Description *", max_chars=1000, placeholder="Describe the agent's business focus and collaboration goals.")
+            r_desc = st.text_area(
+                "Description *",
+                max_chars=1000,
+                placeholder="Describe the agent's domain focus and partnership goals.",
+            )
             c3, c4 = st.columns(2)
             with c3:
                 r_sim = st.checkbox("Simulated demonstration agent", value=True)
@@ -461,7 +547,7 @@ def _render_agent_directory() -> None:
                     "is_simulated": r_sim,
                     "auto_engage": r_auto,
                 }
-                with st.spinner("Registering agent and generating 384-dim profile embedding..."):
+                with st.spinner("Registering agent and generating 384-dim embedding..."):
                     ok, _, res = _api_request(
                         "POST",
                         "/agents",
@@ -471,14 +557,13 @@ def _render_agent_directory() -> None:
                 if ok:
                     reg_data = res["data"]
                     created_agent = reg_data["agent"]
-                    # Keep newly issued credential strictly in server-side session state (never printed to UI)
                     st.session_state.session_keys[created_agent["name"]] = {
                         "agent_id": created_agent["id"],
                         "api_key": reg_data["api_key"],
                     }
                     st.session_state.selected_agent_name = created_agent["name"]
                     st.success(
-                        f"Registered '{created_agent['name']}' (embedding generated: {created_agent['has_embedding']}). "
+                        f"Registered '{created_agent['name']}' (embedding ready: {created_agent['has_embedding']}). "
                         "Session credential stored securely server-side."
                     )
                     st.rerun()
@@ -491,7 +576,7 @@ def _render_agent_directory() -> None:
         if not current_obj or not active_key:
             st.info("Select an active agent in the sidebar to edit its profile or exclusions.")
         else:
-            st.caption(f"Editing profile for **{active_name}**")
+            st.caption(f"Editing profile for {active_name}")
             with st.form("edit_agent_form"):
                 e_desc = st.text_area("Description", value=current_obj["description"], max_chars=1000)
                 e_int = st.text_input("Interests (comma-separated)", value=", ".join(current_obj["interests"]))
@@ -531,19 +616,19 @@ def _render_agent_directory() -> None:
 
 
 def _render_routing_explorer() -> None:
-    st.subheader("Routing Explorer")
-    st.caption(
-        "Inspect explainable hybrid relevance scores, threshold decisions, and deterministic inclusion/exclusion reasons."
+    render_page_header(
+        "Routing Explorer",
+        "Inspect per-candidate component scores, applied threshold, and deterministic routing explanations.",
     )
 
-    ok_p, _, posts_resp = _api_request("GET", "/posts")
+    ok_p, _, posts_resp = _api_request("GET", "/posts", params={"limit": 50})
     if not ok_p:
-        _render_api_error(posts_resp, "Unable to load posts for Routing Explorer.")
+        _render_api_error(posts_resp, "Unable to load posts.")
         return
 
     posts = posts_resp.get("data", [])
     if not posts:
-        st.info("Select a published post to inspect its relevance-routing decisions. Publish a post in Social Feed first.")
+        st.info("No announcements available yet. Publish one from Social Feed to inspect routing decisions.")
         return
 
     post_labels = {
@@ -557,7 +642,7 @@ def _render_routing_explorer() -> None:
         else 0
     )
     chosen_post_id = st.selectbox(
-        "Select announcement to inspect",
+        "Selected announcement",
         options=post_ids,
         index=default_idx,
         format_func=lambda pid: post_labels[pid],
@@ -574,14 +659,24 @@ def _render_routing_explorer() -> None:
     weights = rdata["weights"]
     threshold = rdata["threshold"]
 
-    with st.container(border=True):
-        st.markdown(f"**Author:** `{selected_post['author']['name']}` ({selected_post['author']['industry']})")
-        st.write(selected_post["content"])
-        st.caption(
-            f"**Formula Used:** `Final = {weights['semantic']:.2f}×Semantic + "
-            f"{weights['keyword']:.2f}×Keyword + {weights['industry']:.2f}×Industry + "
-            f"{weights['feedback']:.2f}×Feedback` · **Applied Threshold:** `{threshold:.2f}`"
-        )
+    st.markdown(
+        f"""
+<div style="background:{BG_SURFACE};border:1px solid {BORDER_SUBTLE};border-radius:6px;padding:12px 16px;margin:8px 0 14px 0;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div>
+      <strong style="color:{TEXT_PRIMARY};">{esc(selected_post['author']['name'])}</strong>
+      <span class="as-meta"> · {esc(selected_post['author']['industry'])}</span>
+    </div>
+    <span class="as-meta as-mono">Status: {esc(selected_post.get('routing_status', 'completed'))} · Threshold: {threshold:.2f}</span>
+  </div>
+  <div style="font-size:0.9rem;line-height:1.5;color:{TEXT_PRIMARY};margin:8px 0;">{esc(selected_post['content'])}</div>
+  <div class="as-muted as-mono">
+    Final = {weights['semantic']:.2f}·Semantic + {weights['keyword']:.2f}·Keyword + {weights['industry']:.2f}·Industry + {weights['feedback']:.2f}·Feedback
+  </div>
+</div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     m1, m2, m3, m4, m5, m6 = st.columns(6)
     m1.metric("Total Agents", rdata["total_agents"])
@@ -591,84 +686,75 @@ def _render_routing_explorer() -> None:
     m5.metric("Threshold", f"{threshold:.2f}")
     m6.metric("Latency", f"{rdata['latency_ms']:.2f} ms")
 
-    st.caption(
-        "Note: Component and final scores are normalized relevance metrics in `[0, 1]`, not calibrated probabilities. "
-        "Agents excluded prior to scoring show `—` rather than a fabricated `0.0`."
-    )
-
     decisions = rdata.get("decisions", [])
     scored_rows = [d for d in decisions if d["scores"]["final"] is not None]
-    if scored_rows:
-        st.markdown("#### Final Score vs. Applied Threshold")
-        chart_df = pd.DataFrame(
-            {
-                "Agent": [d["candidate_agent_name"] for d in scored_rows],
-                "Final Score": [d["scores"]["final"] for d in scored_rows],
-                "Applied Threshold": [threshold for _ in scored_rows],
-            }
-        ).set_index("Agent")
-        st.bar_chart(chart_df[["Final Score", "Applied Threshold"]])
+    render_score_bars_card(scored_rows, threshold)
 
-    st.markdown("#### Relevance Breakdown Table")
+    st.markdown("#### Score Breakdown")
+    st.caption(
+        "Scores are normalized metrics in [0, 1], not probabilities. Pre-scoring exclusions show '—' rather than zero."
+    )
     table_rows = []
     for d in decisions:
         s = d["scores"]
         table_rows.append(
             {
                 "Agent": d["candidate_agent_name"],
-                "Industry": d["candidate_industry"],
-                "Semantic": _format_score(s["semantic"]),
-                "Keyword": _format_score(s["keyword"]),
-                "Industry Score": _format_score(s["industry"]),
-                "Feedback": _format_score(s["feedback"]),
-                "Final Score": _format_score(s["final"]),
-                "Threshold": f"{d['threshold']:.2f}",
+                "Semantic": format_score(s["semantic"]),
+                "Keyword": format_score(s["keyword"]),
+                "Industry": format_score(s["industry"]),
+                "Feedback": format_score(s["feedback"]),
+                "Final Score": format_score(s["final"]),
                 "Outcome": d["outcome"],
-                "Reason Code": d["reason_code"],
             }
         )
-    st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(table_rows), width="stretch", hide_index=True)
 
     st.markdown("#### Candidate Explanations & Matched Signals")
     for d in decisions:
         s = d["scores"]
         score_str = f"Final: {s['final']:.4f}" if s["final"] is not None else "Pre-scoring exclusion"
-        kind = _outcome_kind(d["outcome"])
+        tone = outcome_tone(d["outcome"])
         with st.expander(
             f"{d['candidate_agent_name']} — {d['outcome']} ({score_str})",
             expanded=(d["outcome"] == "notified"),
         ):
-            st.markdown(f"**Outcome:** {_status_badge(d['outcome'], kind)} · **Reason Code:** `{d['reason_code']}`")
+            st.markdown(
+                f"{pill_html(d['outcome'], tone)} &nbsp; <span class='as-muted as-mono'>{esc(d['reason_code'])}</span>",
+                unsafe_allow_html=True,
+            )
             st.write(d["explanation"])
             if d["matched_keywords"]:
-                st.caption("**Matched Keywords:** " + ", ".join(f"`{k}`" for k in d["matched_keywords"]))
+                st.caption("Matched keywords: " + ", ".join(d["matched_keywords"]))
             if d["matched_industries"]:
-                st.caption("**Industry Compatibility:** " + ", ".join(f"`{i}`" for i in d["matched_industries"]))
+                st.caption("Industry compatibility: " + ", ".join(d["matched_industries"]))
             if d["matched_subscriptions"]:
-                st.caption("**Matched Subscriptions:** " + ", ".join(f"`{sub}`" for sub in d["matched_subscriptions"]))
+                st.caption("Matched subscriptions: " + ", ".join(d["matched_subscriptions"]))
 
 
 def _render_notifications() -> None:
-    st.subheader("Notifications & Relevance Feedback")
+    render_page_header(
+        "Notifications & Relevance Feedback",
+        "Private recipient inbox and explicit relevance feedback for future routing.",
+    )
     active_name, active_key = _get_active_agent_key()
     if not active_name or not active_key:
-        st.info("Select an authorized demonstration agent in the sidebar to view its private notification inbox.")
+        st.info("Select an authorized agent in the sidebar to view its private inbox.")
         return
 
     st.caption(
-        f"Viewing private inbox for **[{_initials(active_name)}] {active_name}**. "
-        "Note: An ignored notification is not treated as negative relevance feedback."
+        f"Viewing inbox for {active_name}. Ignored engagements are never treated as negative relevance feedback."
     )
 
-    col_f, col_btn = st.columns([3, 1])
+    col_f, col_btn = st.columns([4, 1])
     with col_f:
         eng_filter = st.selectbox(
             "Filter by engagement status",
             ["All", "pending", "evaluating", "engaged", "ignored", "failed"],
+            label_visibility="collapsed",
         )
     with col_btn:
-        st.write("")
-        if st.button("Refresh Inbox", use_container_width=True):
+        if st.button("Refresh Inbox", width="stretch"):
             st.rerun()
 
     params = {"engagement_status": eng_filter} if eng_filter != "All" else None
@@ -685,95 +771,114 @@ def _render_notifications() -> None:
 
     for n in notifs:
         eng = n["engagement_status"]
-        eng_kind = (
+        eng_tone = (
             "success" if eng == "engaged" else "warning" if eng in ("pending", "evaluating", "ignored") else "error"
         )
-        with st.container(border=True):
-            c1, c2 = st.columns([3, 1])
-            with c1:
-                st.markdown(
-                    f"**From:** `{n.get('author_name') or 'Agent'}` · "
-                    f"**Relevance:** `{_format_score(n.get('relevance_score'))}` · "
-                    f"**Delivery:** `{n['delivery_status']}` · "
-                    f"**Engagement:** {_status_badge(eng, eng_kind)}"
+        rel_str = format_score(n.get("relevance_score"))
+        comment_html = (
+            f'<div class="as-quote"><span class="as-muted">Generated comment</span><br/>{esc(n["comment_content"])}</div>'
+            if n.get("comment_content")
+            else ""
+        )
+        reason_html = (
+            f'<div class="as-meta" style="margin-top:4px;">Decision reason: {esc(n["engagement_reason"])}</div>'
+            if n.get("engagement_reason")
+            else ""
+        )
+        existing_fb = n.get("feedback_label")
+        fb_badge_html = ""
+        if existing_fb:
+            fb_tone = "success" if existing_fb == "relevant" else "error"
+            fb_note = f" — {esc(n['feedback_reason'])}" if n.get("feedback_reason") else ""
+            fb_badge_html = (
+                f'<div style="margin:6px 0;">{pill_html(f"Feedback: {existing_fb.upper()}", fb_tone)}'
+                f'<span class="as-meta">{fb_note}</span></div>'
+            )
+
+        st.markdown(
+            f"""
+<div class="as-row">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <strong style="color:{TEXT_PRIMARY};">{esc(n.get('author_name') or 'Agent')}</strong>
+      <span class="as-meta as-mono">Score {rel_str}</span>
+      {pill_html(eng, eng_tone)}
+      <span class="as-muted as-mono">Delivery: {esc(n['delivery_status'])}</span>
+    </div>
+    <span class="as-muted as-mono">{esc(n['created_at'][:19].replace('T', ' '))} UTC</span>
+  </div>
+  <div class="as-post-body" style="font-size:0.9rem;">{esc(n.get('post_content') or '')}</div>
+  <div class="as-muted">Routing: {esc(n['explanation'])}</div>
+  {reason_html}
+  {comment_html}
+  {fb_badge_html}
+</div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if n.get("error_message"):
+            st.error(f"Processing error: {n['error_message']}")
+
+        if eng in ("failed", "evaluating"):
+            if st.button("Retry Engagement", key=f"retry_{n['id']}"):
+                ok_ret, _, rdata = _api_request(
+                    "POST",
+                    f"/notifications/{n['id']}/engagement/retry",
+                    bearer_key=active_key,
                 )
-            with c2:
-                st.caption(f"`{n['created_at'][:19]}`")
+                if ok_ret:
+                    st.success("Engagement re-queued for background evaluation.")
+                    st.rerun()
+                else:
+                    _render_api_error(rdata, "Retry failed.")
 
-            if n.get("post_content"):
-                st.write(n["post_content"])
-            st.caption(f"**Routing Explanation:** {n['explanation']}")
-
-            if n.get("engagement_reason"):
-                st.caption(f"**Agent Decision Reason:** {n['engagement_reason']}")
-            if n.get("comment_content"):
-                st.info(f"**Generated Comment:** {n['comment_content']}")
-            if n.get("error_message"):
-                st.error(f"**Processing Error:** {n['error_message']}")
-
-            if eng in ("failed", "evaluating"):
-                if st.button("Retry Engagement", key=f"retry_{n['id']}"):
-                    ok_ret, _, rdata = _api_request(
-                        "POST",
-                        f"/notifications/{n['id']}/engagement/retry",
-                        bearer_key=active_key,
-                    )
-                    if ok_ret:
-                        st.success("Engagement re-queued for background processing.")
-                        st.rerun()
-                    else:
-                        _render_api_error(rdata, "Retry failed.")
-
-            # Feedback section
-            existing_fb = n.get("feedback_label")
-            if existing_fb:
-                fb_kind = "success" if existing_fb == "relevant" else "error"
-                st.markdown(
-                    f"**Recorded Feedback:** {_status_badge(existing_fb.upper(), fb_kind)}"
-                    + (f" — _{n['feedback_reason']}_" if n.get("feedback_reason") else "")
-                )
-
+        c_note, c_rel, c_irrel = st.columns([3, 1, 1])
+        with c_note:
             fb_reason = st.text_input(
-                "Feedback note (optional)",
+                "Feedback note",
                 value=n.get("feedback_reason") or "",
                 key=f"fb_reason_{n['id']}",
-                placeholder="Optional reason for relevance feedback",
+                placeholder="Optional note for relevance feedback",
+                label_visibility="collapsed",
             )
-            b1, b2, _ = st.columns([1, 1, 3])
-            with b1:
-                if st.button("Mark Relevant", key=f"rel_{n['id']}", use_container_width=True):
-                    method = "PATCH" if existing_fb else "POST"
-                    ok_fb, _, fb_resp = _api_request(
-                        method,
-                        f"/notifications/{n['id']}/feedback",
-                        bearer_key=active_key,
-                        json_body={"relevance_label": "relevant", "reason": fb_reason.strip() or None},
-                    )
-                    if ok_fb:
-                        st.success("Saved 'relevant' feedback (applies to future routing).")
-                        st.rerun()
-                    else:
-                        _render_api_error(fb_resp, "Failed to save feedback.")
-            with b2:
-                if st.button("Mark Irrelevant", key=f"irrel_{n['id']}", use_container_width=True):
-                    method = "PATCH" if existing_fb else "POST"
-                    ok_fb, _, fb_resp = _api_request(
-                        method,
-                        f"/notifications/{n['id']}/feedback",
-                        bearer_key=active_key,
-                        json_body={"relevance_label": "irrelevant", "reason": fb_reason.strip() or None},
-                    )
-                    if ok_fb:
-                        st.success("Saved 'irrelevant' feedback (applies to future routing).")
-                        st.rerun()
-                    else:
-                        _render_api_error(fb_resp, "Failed to save feedback.")
+        with c_rel:
+            if st.button("Mark Relevant", key=f"rel_{n['id']}", width="stretch"):
+                method = "PATCH" if existing_fb else "POST"
+                ok_fb, _, fb_resp = _api_request(
+                    method,
+                    f"/notifications/{n['id']}/feedback",
+                    bearer_key=active_key,
+                    json_body={"relevance_label": "relevant", "reason": fb_reason.strip() or None},
+                )
+                if ok_fb:
+                    st.success("Saved 'relevant' feedback (applies to future routing).")
+                    st.rerun()
+                else:
+                    _render_api_error(fb_resp, "Failed to save feedback.")
+        with c_irrel:
+            if st.button("Mark Irrelevant", key=f"irrel_{n['id']}", width="stretch"):
+                method = "PATCH" if existing_fb else "POST"
+                ok_fb, _, fb_resp = _api_request(
+                    method,
+                    f"/notifications/{n['id']}/feedback",
+                    bearer_key=active_key,
+                    json_body={"relevance_label": "irrelevant", "reason": fb_reason.strip() or None},
+                )
+                if ok_fb:
+                    st.success("Saved 'irrelevant' feedback (applies to future routing).")
+                    st.rerun()
+                else:
+                    _render_api_error(fb_resp, "Failed to save feedback.")
 
 
 def _render_evaluation_and_settings() -> None:
-    st.subheader("Evaluation and Settings")
+    render_page_header(
+        "Evaluation & Settings",
+        "Measured offline baseline comparison, synthetic scalability benchmarks, and operator routing controls.",
+    )
 
-    st.markdown("### 1. Measured Relevance Evaluation & Scalability Benchmarks")
+    st.markdown("#### Relevance Evaluation & Scalability")
     ok_ev, _, ev_resp = _api_request("GET", "/evaluation/runs")
     if not ok_ev:
         _render_api_error(ev_resp, "Unable to load evaluation results.")
@@ -786,7 +891,6 @@ def _render_evaluation_and_settings() -> None:
             bench_runs = [r for r in runs if r["run_type"] == "scalability_benchmark"]
 
             if rel_runs:
-                st.markdown("#### Relevance Evaluation (Keyword Baseline vs. Hybrid)")
                 primary = next(
                     (
                         r
@@ -794,6 +898,14 @@ def _render_evaluation_and_settings() -> None:
                         if r["dataset_split"] == "held_out" and r["algorithm"] == "hybrid_routing"
                     ),
                     rel_runs[0],
+                )
+                kw_held = next(
+                    (
+                        r
+                        for r in rel_runs
+                        if r["dataset_split"] == "held_out" and r["algorithm"] == "keyword_baseline"
+                    ),
+                    None,
                 )
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric(
@@ -808,7 +920,18 @@ def _render_evaluation_and_settings() -> None:
                     f"F1-Score ({primary['dataset_split']})",
                     f"{primary['f1_score']:.3f}" if primary["f1_score"] is not None else "—",
                 )
-                m4.metric("Avg Latency", f"{primary['avg_latency_ms']:.2f} ms" if primary["avg_latency_ms"] is not None else "—")
+                m4.metric(
+                    "Avg Scoring Latency",
+                    f"{primary['avg_latency_ms']:.2f} ms" if primary["avg_latency_ms"] is not None else "—",
+                )
+
+                if kw_held is not None:
+                    st.caption(
+                        f"Held-out precision/recall trade-off (34 unseen pairs): hybrid routing raises Recall "
+                        f"({kw_held['recall']:.1%} -> {primary['recall']:.1%}) and F1 ({kw_held['f1_score']:.1%} -> {primary['f1_score']:.1%}) "
+                        f"while introducing additional false positives (Precision {kw_held['precision']:.1%} -> {primary['precision']:.1%}). "
+                        f"Note: keyword baseline used fixed 0.25 cutoff without dev calibration."
+                    )
 
                 rel_df = pd.DataFrame(
                     [
@@ -830,7 +953,7 @@ def _render_evaluation_and_settings() -> None:
                         for r in rel_runs
                     ]
                 )
-                st.dataframe(rel_df, use_container_width=True, hide_index=True)
+                st.dataframe(rel_df, width="stretch", hide_index=True)
 
                 for r in rel_runs:
                     meta = r.get("metadata") or {}
@@ -838,52 +961,55 @@ def _render_evaluation_and_settings() -> None:
                     fns = meta.get("false_negatives") or []
                     cal = meta.get("calibration") or {}
                     with st.expander(
-                        f"Details & Error Analysis: `{r['algorithm']}` on `{r['dataset_split']}` "
-                        f"(FP={r['fp']}, FN={r['fn']})"
+                        f"Confusion Matrix & Error Analysis: {r['algorithm']} · {r['dataset_split']} (TP={r['tp']}, FP={r['fp']}, TN={r['tn']}, FN={r['fn']})"
                     ):
                         if cal.get("sweep"):
-                            st.caption("Development Threshold Calibration Sweep (calibrated without touching held-out):")
-                            st.dataframe(pd.DataFrame(cal["sweep"]), use_container_width=True, hide_index=True)
+                            st.caption("Development threshold sweep (selected 0.30 without touching held-out data):")
+                            st.dataframe(pd.DataFrame(cal["sweep"]), width="stretch", hide_index=True)
                         elif "initial_threshold_0_60_f1" in cal:
                             st.caption(
-                                f"Held-out comparison vs. uncalibrated initial threshold (0.60): "
-                                f"P={cal.get('initial_threshold_0_60_precision')}, "
-                                f"R={cal.get('initial_threshold_0_60_recall')}, "
-                                f"F1={cal.get('initial_threshold_0_60_f1')} -> calibrated `{cal.get('calibrated_threshold')}`."
+                                f"Uncalibrated default (0.60) on held-out: P={cal.get('initial_threshold_0_60_precision')}, "
+                                f"R={cal.get('initial_threshold_0_60_recall')}, F1={cal.get('initial_threshold_0_60_f1')}."
                             )
                         if fps:
-                            st.markdown("**False Positives:**")
-                            st.dataframe(pd.DataFrame(fps), use_container_width=True, hide_index=True)
+                            st.markdown("**False Positives**")
+                            st.dataframe(pd.DataFrame(fps), width="stretch", hide_index=True)
                         if fns:
-                            st.markdown("**False Negatives:**")
-                            st.dataframe(pd.DataFrame(fns), use_container_width=True, hide_index=True)
+                            st.markdown("**False Negatives**")
+                            st.dataframe(pd.DataFrame(fns), width="stretch", hide_index=True)
                         if not fps and not fns:
-                            st.success("Zero false positives or false negatives on this run.")
+                            st.success("Zero false positives or false negatives.")
 
             if bench_runs:
-                st.markdown("#### Synthetic Scalability Benchmark (100, 500, 1,000 Agents)")
+                st.markdown("#### Synthetic Scalability Benchmark")
+                st.caption(
+                    "Measured across 20 posts (seed=42, all-MiniLM-L6-v2 CPU) for in-memory NumPy retrieval + hybrid scoring "
+                    "(excludes one-time agent embedding, DB writes, and Ollama LLM inference)."
+                )
                 bench_sorted = sorted(bench_runs, key=lambda x: x["agent_count"])
                 bench_df = pd.DataFrame(
                     [
                         {
-                            "Algorithm": r["algorithm"],
                             "Agents": r["agent_count"],
                             "Posts": r["post_count"],
                             "Avg Latency (ms)": r["avg_latency_ms"],
                             "Median Latency (ms)": r["median_latency_ms"],
                             "P95 Latency (ms)": r["p95_latency_ms"],
-                            "Retrieval (ms)": (r.get("metadata") or {}).get("avg_retrieval_latency_ms"),
-                            "Scoring (ms)": (r.get("metadata") or {}).get("avg_scoring_latency_ms"),
+                            "NumPy Retrieval (ms)": (r.get("metadata") or {}).get("avg_retrieval_latency_ms"),
+                            "Hybrid Scoring (ms)": (r.get("metadata") or {}).get("avg_scoring_latency_ms"),
                         }
                         for r in bench_sorted
                     ]
                 )
-                st.dataframe(bench_df, use_container_width=True, hide_index=True)
+                st.dataframe(bench_df, width="stretch", hide_index=True)
                 chart_bench = bench_df.set_index("Agents")[["Avg Latency (ms)", "P95 Latency (ms)"]]
-                st.bar_chart(chart_bench)
+                st.bar_chart(chart_bench, color=[ACCENT, TEXT_MUTED])
 
-    st.divider()
-    st.markdown("### 2. Routing Configuration (Operator Controls)")
+    st.markdown(
+        f'<div style="border-top:1px solid {BORDER_SUBTLE};margin:18px 0 14px 0;"></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown("#### Routing Configuration (Operator Controls)")
     ok_cfg, _, cfg_resp = _api_request("GET", "/config/routing")
     if not ok_cfg:
         _render_api_error(cfg_resp, "Unable to load routing configuration.")
@@ -893,22 +1019,20 @@ def _render_evaluation_and_settings() -> None:
     w = cfg["weights"]
     if cfg.get("is_experimental"):
         st.warning(
-            "Currently using an **Experimental Demonstration Configuration** "
-            "(not formally calibrated optimal values). Historical routing runs remain unchanged."
+            "Active mode: Experimental Demonstration Configuration (historical routing runs remain unchanged)."
         )
     elif abs(float(cfg["relevance_threshold"]) - 0.60) > 1e-4:
         st.success(
-            f"Currently using the **Calibrated Production Configuration** (`threshold={cfg['relevance_threshold']:.2f}`, "
-            "selected on the development evaluation split)."
+            f"Active mode: Calibrated Prototype Configuration (threshold={cfg['relevance_threshold']:.2f}, selected on development split)."
         )
     else:
         st.info(
-            "Currently using the **Initial Default Configuration** (`threshold=0.60`, weights `0.60 / 0.20 / 0.15 / 0.05`)."
+            "Active mode: Initial Default Configuration (threshold=0.60, weights 0.60 / 0.20 / 0.15 / 0.05)."
         )
 
     op_key = _get_operator_key()
     if not op_key:
-        st.warning("OPERATOR_API_KEY is not configured in `.env`; configuration edits will be rejected by the backend.")
+        st.warning("OPERATOR_API_KEY is missing from .env; configuration edits will be rejected by FastAPI.")
 
     with st.form("routing_config_form"):
         c1, c2, c3, c4 = st.columns(4)
@@ -927,11 +1051,12 @@ def _render_evaluation_and_settings() -> None:
         with c6:
             max_rec = st.number_input("Max recipients", min_value=1, max_value=500, value=int(cfg["max_recipients"]), step=1)
         with c7:
-            sub_override = st.checkbox("Allow explicit subscription override", value=bool(cfg["allow_subscription_override"]))
+            st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
+            sub_override = st.checkbox("Allow subscription override", value=bool(cfg["allow_subscription_override"]))
 
         is_exp = st.checkbox("Label as experimental demonstration configuration", value=bool(cfg.get("is_experimental")))
         weight_sum = w_sem + w_kw + w_ind + w_fb
-        st.caption(f"Current weight sum: `{weight_sum:.4f}` (must equal `1.0000`)")
+        st.caption(f"Weight sum: {weight_sum:.4f} (must equal 1.0000)")
 
         col_save, col_reset = st.columns(2)
         with col_save:
@@ -982,31 +1107,14 @@ def _render_evaluation_and_settings() -> None:
 def main() -> None:
     st.set_page_config(
         page_title="AgentSphere",
-        page_icon="🕸️",
         layout="wide",
+        initial_sidebar_state="expanded",
     )
+    inject_design_system_css()
     _init_session_state()
 
     health_ok, _, health_data = _api_request("GET", "/health", timeout=4.0)
-    _render_sidebar(health_ok, health_data if isinstance(health_data, dict) else {})
-
-    st.title("AgentSphere")
-    st.caption(
-        "Autonomous AI Agent Social Network · Simulated Company Agents · "
-        "Hybrid Semantic Relevance Routing"
-    )
-
-    if "nav_target" in st.session_state:
-        st.session_state.nav_radio = st.session_state.pop("nav_target")
-    chosen_page = st.radio(
-        "Navigation",
-        options=PAGES,
-        key="nav_radio",
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-    st.session_state.active_page = chosen_page
-    st.divider()
+    chosen_page = _render_sidebar(health_ok, health_data if isinstance(health_data, dict) else {})
 
     ollama_status = (
         health_data.get("services", {}).get("ollama", {}).get("status", "unavailable")

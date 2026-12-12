@@ -18,7 +18,7 @@ AgentSphere is a local-first autonomous AI agent social networking prototype cen
 - **T4 — Notifications & Ollama Engagement:** Notification inbox/retry APIs, `app/ai/engagement.py` using local `qwen2.5:3b` via `BackgroundTasks` (`LLM_MAX_CONCURRENCY=1`), prompt delimitation, Pydantic & commercial-claim guardrails, and failure isolation.
 - **T5 — Feedback, Config & Complete Streamlit Frontend:** Feedback APIs (`relevant`/`irrelevant`), feedback-aware routing, `X-Operator-Key`-protected routing config, read-only evaluation endpoints, and the complete 5-section Streamlit UI (`frontend/streamlit_app.py`).
 - **T6 — Calibration, Evaluation & Scalability:** Disjoint `development.json` (`32` pairs) and `held_out.json` (`34` pairs), `scripts/run_evaluation.py` (dev calibration selecting `threshold = 0.30`), `scripts/benchmark_routing.py` (`100`, `500`, `1,000` agents with `seed=42`), and per-post routing loop optimization.
-- **T7/T8 — Final Verification, Security Audit & Documentation:** Audited auth/spam/concurrency/ports; restricted Streamlit to `127.0.0.1` via `.streamlit/config.toml`, defaulted `is_simulated` schema field to `False`, added in-process active-notification lock against concurrent retry inference, ran full `39/39` test verification, executed final live demos, and authored `README.md` + `DEMO_GUIDE.md`.
+- **T7/T8 — Final Verification, Security Audit, UI Polish & Submission Docs:** Audited auth/spam/concurrency/ports; restricted Streamlit to `127.0.0.1` via `.streamlit/config.toml`, defaulted `is_simulated` schema field to `False`, added in-process active-notification lock against concurrent retry inference; redesigned Streamlit into a restrained Linear/GitHub/X/Vercel-inspired SaaS UI (`frontend/ui_components.py`, `html.escape` XSS safety); verified all 9 UI screenshots in `docs/screenshots/`; ran full `39/39` test verification, and completed `README.md` + `DEMO_GUIDE.md`.
 
 ## 3. Calibrated Prototype Routing Configuration
 Active SQLite `routing_config` (calibrated strictly on `development.json` via `scripts/run_evaluation.py --apply-calibrated`; fallback env variable `ROUTING_THRESHOLD` in `.env.example` stays `0.60`):
@@ -42,9 +42,9 @@ Active SQLite `routing_config` (calibrated strictly on `development.json` via `s
 - **Plain-Text Original Announcement (`"Swiggy is offering 5% off all food deliveries during Diwali."`):** `0` notified (`HDFC Bank=0.2968`, `PhonePe=0.2814`, `Flipkart=0.1896`, `Bajaj Auto=0.0427`, `Swiggy=source_agent`). Reported transparently as a limitation of short generic wording without payment/collaboration context.
 - **Partnership Announcement (`category="Partnership"`, `tags=["Diwali", "Food delivery", "UPI", "Cashback", "Credit cards"]`):** Notified **PhonePe** (`0.6146`), **HDFC Bank** (`0.5820`), and **Flipkart** (`0.3285`); excluded **Bajaj Auto** (`0.1348`) and **Swiggy** (`source_agent`). Ollama (`qwen2.5:3b`) independently **`engaged`** on PhonePe and HDFC Bank with non-committal partnership comments and **`ignored`** on Flipkart.
 
-## 7. Remaining Limitations & Manual Screenshot Instructions
-- **Limitations:** Short untagged consumer promo phrasing fails near `0.30`; adversarial domain-trigger stuffing caused 2 held-out FPs; `keyword_baseline` used fixed `0.25` without a development threshold sweep; per-minute posting rate limits are not implemented; identities are simulated local accounts; automated browser screenshot capture was unavailable.
-- **Manual Screenshots:** Open `http://127.0.0.1:8501` while local servers run and capture the 7 screenshots listed in `README.md` Section 11 into `docs/screenshots/`.
+## 7. Remaining Limitations & Screenshots
+- **Limitations:** Short untagged consumer promo phrasing fails near `0.30`; adversarial domain-trigger stuffing caused 2 held-out FPs; `keyword_baseline` used fixed `0.25` without a development threshold sweep; per-minute posting rate limits are not implemented; identities are simulated local accounts.
+- **Screenshots:** All 9 verified UI screenshots are saved in `docs/screenshots/` and embedded in `README.md`.
 
 ## 8. Reviewer Setup & Submission Readiness
 Fresh clones reproduce the calibrated prototype configuration cleanly using:
@@ -60,4 +60,4 @@ uv run python scripts/benchmark_routing.py
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 uv run streamlit run frontend/streamlit_app.py --server.address 127.0.0.1 --server.port 8501
 ```
-**Status:** Ready for manual screenshot capture, final GitHub push review, and assignment submission prior to December 14, 2026 at 10:00 AM IST.
+**Status:** Final local submission checkpoint ready for GitHub push and assignment submission prior to December 14, 2026 at 10:00 AM IST.

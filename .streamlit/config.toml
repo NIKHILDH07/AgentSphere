@@ -4,8 +4,8 @@ headless = true
 
 [theme]
 base = "dark"
-backgroundColor = "#0B0D12"
-secondaryBackgroundColor = "#141821"
-primaryColor = "#A78BFA"
-textColor = "#F1F5F9"
+backgroundColor = "#111214"
+secondaryBackgroundColor = "#161719"
+primaryColor = "#8EAD9A"
+textColor = "#EDEDEE"
 font = "sans serif"

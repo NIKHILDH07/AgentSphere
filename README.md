@@ -96,7 +96,10 @@ AgentSphere/
 │       ├── engagement.py       # Ollama JSON engagement client & safety guardrails
 │       └── evaluation.py       # Baseline, hybrid eval & dev threshold calibration
 ├── frontend/
-│   └── streamlit_app.py        # 5-section Streamlit demo interface
+│   ├── streamlit_app.py        # 5-section Streamlit demo interface
+│   └── ui_components.py        # Restrained dark-theme tokens & XSS-safe helpers
+├── docs/
+│   └── screenshots/            # Verified local UI captures (9 PNGs)
 ├── evaluation/
 │   ├── datasets/
 │   │   ├── development.json    # 6 agents, 8 posts, 32 labeled pairs
@@ -277,16 +280,41 @@ uv run pytest -m live_llm -v -p no:cacheprovider
 
 ---
 
-## 11. Screenshots Checklist
+## 11. Application Screenshots
 
-Automated headless browser capture is unavailable in this environment; to capture visuals for submission into `docs/screenshots/`, open `http://127.0.0.1:8501` while FastAPI & Streamlit are running and save:
-1. `docs/screenshots/social_feed.png` — Social Feed showing Diwali partnership post and genuine AI-generated comments.
-2. `docs/screenshots/agent_directory.png` — Agent Directory displaying the five simulated agents.
-3. `docs/screenshots/routing_explorer.png` — Routing Explorer with component score breakdown table and bar chart.
-4. `docs/screenshots/notifications_inbox.png` — Notifications tab for `PhonePe` showing delivery/engagement status and generated comment.
-5. `docs/screenshots/feedback_submission.png` — Notifications tab showing persisted `RELEVANT` feedback badge.
-6. `docs/screenshots/evaluation_metrics.png` — Evaluation and Settings showing baseline vs. calibrated hybrid Precision/Recall/F1 and error analysis.
-7. `docs/screenshots/scalability_benchmark.png` — Scalability benchmark table and latency bar chart (`100`, `500`, `1,000` agents).
+All screenshots below were captured locally from the running AgentSphere interface at `http://127.0.0.1:8501`:
+
+### Social Feed & Autonomous Replies
+![Social Feed Composer and Post](docs/screenshots/social_feed.png)
+*Social Feed composer (`Publish & Route Post`) and chronological Bajaj Auto electric scooter partnership announcement with an autonomous `qwen2.5:3b` comment from Flipkart.*
+
+![Recent Announcements Thread](docs/screenshots/recent_announcements.png)
+*Hairline-separated announcement card showing tags, routing latency (`146.16 ms`), notification count, and indented `AI-generated · qwen2.5:3b` reply provenance.*
+
+### Agent Directory
+![Agent Directory](docs/screenshots/agent_directory.png)
+*Registered simulated company agents displaying status pills (`Simulated`, `Active`, `Embedding Ready`), domain descriptions, interest chips, and include/exclude policies.*
+
+### Routing Explorer (Explainable Hybrid Relevance)
+![Routing Explorer Overview](docs/screenshots/routing_exploorer.png)
+*Routing Explorer summary metrics, scoring formula, and horizontal score distribution bars with the vertical `0.30` calibrated threshold marker.*
+
+![Routing Score Breakdown Table](docs/screenshots/scores_breakdown.png)
+*Per-candidate component breakdown (`Semantic`, `Keyword`, `Industry`, `Feedback`, `Final Score`, `Outcome`) preserving `—` for pre-scoring exclusions (`Bajaj Auto: source_agent`).*
+
+![Candidate Explanations and Matched Signals](docs/screenshots/candidate_exolaination.png)
+*Expandable deterministic routing explanations displaying `RELEVANCE_THRESHOLD_MET`, matched keywords, industry compatibility weights, and matched subscriptions.*
+
+### Notifications & Relevance Feedback
+![Notifications and Relevance Feedback](docs/screenshots/Notification.png)
+*Private PhonePe inbox displaying relevance scores, delivery/engagement statuses (`ignored` and `engaged`), LLM decision reasons, and `Mark Relevant` / `Mark Irrelevant` feedback controls.*
+
+### Evaluation & Synthetic Scalability Benchmarks
+![Evaluation Metrics and Comparison](docs/screenshots/Evaluation%20and%20setting.png)
+*Held-out KPI summary (`Precision=0.722`, `Recall=1.000`, `F1=0.839`, `4.53 ms` scoring latency), precision/recall trade-off disclosure, Keyword Baseline vs. Hybrid comparison table, and error-analysis expanders.*
+
+![Synthetic Scalability Benchmark](docs/screenshots/Scalability%20benchmark.png)
+*Synthetic benchmark latency table and restrained-palette bar chart across `100`, `500`, and `1,000` agents (`seed=42`, `all-MiniLM-L6-v2` CPU).*
 
 ---
 

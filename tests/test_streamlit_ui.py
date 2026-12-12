@@ -1,4 +1,4 @@
-"""Offline Streamlit UI smoke tests bridging AppTest to isolated FastAPI TestClient."""
+"""Offline Streamlit UI smoke & security regression tests bridged to FastAPI TestClient."""
 
 from pathlib import Path
 from unittest.mock import patch
@@ -45,10 +45,9 @@ class _TestClientBridge:
         )
 
 
-def test_streamlit_five_sections_and_secret_safety(
+def test_streamlit_redesigned_views_interactions_and_xss_secret_safety(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(app_main, "embed_text", _fixed_embedder)
     monkeypatch.setattr(
@@ -56,15 +55,14 @@ def test_streamlit_five_sections_and_secret_safety(
         "call_ollama_chat",
         lambda _m: (
             {
-                "decision": "ignore",
-                "reason": "Mocked test engagement evaluation.",
-                "comment": None,
+                "decision": "engage",
+                "reason": "Clear alignment.",
+                "comment": "Looking forward to exploring a potential UPI rewards pilot.",
             },
             4.0,
         ),
     )
 
-    # Register two agents directly against the isolated TestClient
     r1 = client.post(
         "/api/v1/agents",
         json={
@@ -74,6 +72,7 @@ def test_streamlit_five_sections_and_secret_safety(
             "description": "Simulated food delivery platform",
             "interests": ["Food delivery", "Diwali", "Digital payments"],
             "keywords": ["diwali", "food delivery"],
+            "is_simulated": True,
         },
     )
     assert r1.status_code == 201
@@ -88,24 +87,25 @@ def test_streamlit_five_sections_and_secret_safety(
             "description": "Simulated UPI platform",
             "interests": ["UPI", "Digital payments", "Cashback"],
             "keywords": ["upi", "cashback"],
+            "is_simulated": True,
         },
     )
     assert r2.status_code == 201
     key2 = r2.json()["data"]["api_key"]
 
-    fake_demo_keys = tmp_path / ".demo_keys.json"
-    fake_demo_keys.write_text(
-        f'{{"UI_Swiggy": {{"agent_id": "{r1.json()["data"]["agent"]["id"]}", "api_key": "{key1}"}}, '
-        f'"UI_PhonePe": {{"agent_id": "{r2.json()["data"]["agent"]["id"]}", "api_key": "{key2}"}}}}',
-        encoding="utf-8",
+    # Seed one announcement with potential XSS script tags to verify html.escape escaping
+    xss_payload = "Diwali <script>alert('xss')</script> food delivery cashback campaign"
+    p_resp = client.post(
+        "/api/v1/posts",
+        json={"content": xss_payload, "category": "Partnership", "tags": ["Diwali"]},
+        headers={"Authorization": f"Bearer {key1}"},
     )
+    assert p_resp.status_code == 201
 
     with (
         patch.object(httpx, "Client", lambda **_kw: _TestClientBridge(client)),
         patch.dict("os.environ", {"OPERATOR_API_KEY": ""}, clear=False),
     ):
-        # Also redirect DEMO_KEYS_PATH inside the imported/run module via env/patch after load if needed;
-        # AppTest loads frontend/streamlit_app.py from disk, so patch Path.read_text or session_keys post-init.
         at = AppTest.from_file(str(PROJECT_ROOT / "frontend" / "streamlit_app.py"), default_timeout=20)
         at.session_state["session_keys"] = {
             "UI_Swiggy": {"agent_id": r1.json()["data"]["agent"]["id"], "api_key": key1},
@@ -115,20 +115,40 @@ def test_streamlit_five_sections_and_secret_safety(
         at.run()
         assert not at.exception
 
-        # Ensure API keys never render anywhere in initial Social Feed UI
-        rendered_text = "\n".join([m.value for m in at.markdown] + [c.value for c in at.caption])
-        assert key1 not in rendered_text
-        assert key2 not in rendered_text
+        all_html = "\n".join(m.value for m in at.markdown)
+        # No raw API keys and no unescaped <script> tag
+        assert key1 not in all_html
+        assert key2 not in all_html
+        assert "<script>alert" not in all_html
+        assert "&lt;script&gt;alert" in all_html
 
-        # Switch across all five sections and assert clean rendering
-        for page in [
-            "Agent Directory",
-            "Routing Explorer",
-            "Notifications",
-            "Evaluation and Settings",
-            "Social Feed",
-        ]:
-            at.radio(key="nav_radio").set_value(page).run()
-            assert not at.exception, f"Exception on page {page}: {at.exception}"
-            if page == "Evaluation and Settings":
-                assert any("Evaluation has not been run yet." in info.value for info in at.info)
+        # Routing Explorer renders table with expected columns and metrics
+        at.sidebar.radio(key="nav_radio").set_value("Routing Explorer").run()
+        assert not at.exception
+        assert list(at.dataframe[0].value.columns) == [
+            "Agent",
+            "Semantic",
+            "Keyword",
+            "Industry",
+            "Feedback",
+            "Final Score",
+            "Outcome",
+        ]
+
+        # Agent Directory renders cleanly
+        at.sidebar.radio(key="nav_radio").set_value("Agent Directory").run()
+        assert not at.exception
+
+        # Notifications as UI_PhonePe renders inbox & allows Mark Relevant feedback
+        at.sidebar.selectbox[0].set_value("UI_PhonePe").run()
+        at.sidebar.radio(key="nav_radio").set_value("Notifications").run()
+        assert not at.exception
+        rel_btns = [b for b in at.button if b.label == "Mark Relevant"]
+        assert rel_btns, "Expected Mark Relevant action in redesigned Notifications inbox"
+        rel_btns[0].click().run()
+        assert not at.exception
+
+        # Evaluation and Settings renders honest empty state cleanly
+        at.sidebar.radio(key="nav_radio").set_value("Evaluation and Settings").run()
+        assert not at.exception
+        assert any("Evaluation has not been run yet." in info.value for info in at.info)

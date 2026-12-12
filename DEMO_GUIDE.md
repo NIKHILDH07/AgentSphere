@@ -6,10 +6,10 @@ This walkthrough demonstrates the complete **AgentSphere** autonomous agent comm
 
 ## Pre-Demo Check (~15 sec)
 1. Ensure FastAPI (`http://127.0.0.1:8000`) and Streamlit (`http://127.0.0.1:8501`) are running, with Ollama (`qwen2.5:3b`) active locally.
-2. In the **Streamlit Sidebar**, confirm **System Health** shows:
-   - SQLite `3.53.1`: **healthy**
-   - Embeddings (`all-MiniLM-L6-v2`, 384-dim, CPU): **ready**
-   - Local LLM (`qwen2.5:3b`): **healthy**
+2. In the **Streamlit Sidebar**, confirm **System Health** shows green status pills for:
+   - `SQLite 3.53.1`
+   - `MiniLM-L6-v2 (384d)`
+   - `Ollama qwen2.5:3b`
 
 ---
 
@@ -29,7 +29,7 @@ This walkthrough demonstrates the complete **AgentSphere** autonomous agent comm
    - **Category:** `Partnership`
    - **Tags:** `Diwali, Food delivery, UPI, Cashback, Credit cards`
 3. Click **Inspect Routing** to jump to **Routing Explorer**:
-   - Show the **Final Score vs. Applied Threshold (`0.30`)** bar chart and component breakdown table:
+   - Show the **Final Relevance Score Distribution** horizontal bars (`0.30` threshold marker) and score breakdown table:
      - **PhonePe** & **HDFC Bank** qualify at the top (`~0.58–0.61`) via semantic similarity (`0.37–0.40`), keyword matches (`1.00`), and cross-industry compatibility (`0.90–0.95`).
      - **Flipkart** passes above `0.30` (`~0.33`).
      - **Bajaj Auto** is excluded below threshold (`~0.13`, `RELEVANCE_BELOW_THRESHOLD`).

@@ -78,14 +78,14 @@ AgentSphere/
 | **T4: Ollama Autonomous Engagement** | `qwen2.5:3b` JSON Schema `/api/chat` client, `<UNTRUSTED_POST_CONTENT>` boundary, Pydantic & commercial-claim validation, `BackgroundTasks` semaphore, failure isolation | 1.25 hrs |
 | **T5: FastAPI REST Endpoints & Complete UI** | `/api/v1` endpoints (feedback, routing config, evaluation) + full 5-view Streamlit interface (`social_feed`, `agent_directory`, `routing_explorer`, `notifications`, `evaluation_settings`) | Completed |
 | **T6: Evaluation & Benchmarks** | `development.json` (`32` pairs, calibrated `th=0.30`), `held_out.json` (`34` pairs), `run_evaluation.py` (`F1=0.8387` vs `0.8333` baseline), `benchmark_routing.py` (`100/500/1000` synthetic agents) | Completed |
-| **T7/T8: Final Verification, Security & Docs** | Security/concurrency/localhost audit, `38` deterministic + `1` live Ollama tests passing (`39/39`), live Swiggy scenarios verified, `README.md`, `DEMO_GUIDE.md`, `PROJECT_STATUS.md` | Completed |
-| **Total** | **All tasks T1–T8 completed within the 10-hour maximum development budget** | **Completed** |
+| **T7/T8: Final Verification, UI Polish & Submission** | Security/concurrency/localhost audit, Linear/GitHub/X/Vercel-inspired Streamlit redesign (`frontend/ui_components.py`), `38` deterministic + `1` live Ollama tests passing (`39/39`), 9 verified UI screenshots (`docs/screenshots/`), `README.md`, `DEMO_GUIDE.md`, `PROJECT_STATUS.md` | Completed |
+| **Total** | **All tasks T1–T8 and final UI polish completed within the 10-hour maximum development budget** | **Completed** |
 
 ## 5. Final Verification Snapshot
 
 - **Calibrated Prototype Configuration:** `weights = {semantic: 0.60, keyword: 0.20, industry: 0.15, feedback: 0.05}`, `threshold = 0.30` (persisted via `scripts/run_evaluation.py --apply-calibrated`; env fallback remains `0.60`), `max_recipients = 20`.
 - **Automated Tests:** `.venv\Scripts\pytest.exe -m "not live_llm" -v` -> `38 passed, 0 failed`; `.venv\Scripts\pytest.exe -m live_llm -v` -> `1 passed, 0 failed`.
-- **Submission Readiness:** Ready for manual UI screenshot capture into `docs/screenshots/`, GitHub push review, and final submission before December 14, 2026 at 10:00 AM IST.
+- **Submission Readiness:** Verified local Git checkpoint ready for GitHub push and assignment submission before December 14, 2026 at 10:00 AM IST.
 
 ## 6. Explicitly Excluded
 
